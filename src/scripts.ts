@@ -160,7 +160,7 @@ export function checkScripts(files: string[], skillDir: string, opts: ScriptChec
       if (r.status !== 0 && /No such file or directory|cannot open|cannot execute/i.test(stderr)) {
         skipped.set('bash', `${bash.cmd} could not open the script (${stderr.trim().split('\n')[0]})`);
       } else if (r.status !== 0) {
-        const msg = stderr.trim().split('\n')[0] ?? 'syntax error';
+        const msg = stderr.trim().split('\n')[0] || 'syntax error';
         const lm = /line (\d+)/.exec(msg);
         findings.push({ code: 'script-syntax-error', severity: 'error', message: `bash -n: ${msg.replace(/^.*?: line \d+: /, '')}`, file, line: lm ? Number(lm[1]) : 1, skillDir });
       }
@@ -202,7 +202,8 @@ export function checkScripts(files: string[], skillDir: string, opts: ScriptChec
 function committedCrlf(files: string[], skillDir: string, spawn: SpawnLike, lookup: Partial<ExeLookup> | undefined, untrusted: string[]): Finding[] {
   const git = findGit(lookup, untrusted);
   if (!git) return [];
-  const r = spawn(git, ['-c', 'core.fsmonitor=false', '-C', skillDir, 'ls-files', '--eol', '-z', '--', ...files], { encoding: 'utf8', timeout: 20000, maxBuffer: 16 * 1024 * 1024 });
+  const relFiles = files.map((f) => path.relative(skillDir, f) || '.');
+  const r = spawn(git, ['-c', 'core.fsmonitor=false', '-C', skillDir, 'ls-files', '--eol', '-z', '--', ...relFiles], { encoding: 'utf8', timeout: 20000, maxBuffer: 16 * 1024 * 1024 });
   if (r.status !== 0) return [];
   const out: Finding[] = [];
   for (const rec of String(r.stdout ?? '').split('\0')) {

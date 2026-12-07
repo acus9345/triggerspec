@@ -85,13 +85,13 @@ export async function diffCatalogs(base: Catalog, head: Catalog, opts: { thresho
  * into a temp directory (routing only needs those files). Returns the temp path
  * corresponding to `dir`, and a cleanup function.
  */
-export function checkoutRoutingFiles(dir: string, ref: string): { path: string; cleanup: () => void } {
+export function checkoutRoutingFiles(dir: string, ref: string, opts: { cwd?: string } = {}): { path: string; cleanup: () => void } {
   if (ref.startsWith('-') || /[\0\s]/.test(ref)) throw new Error(`invalid git ref "${ref}"`);
-  const abs = realpathSync.native(path.resolve(expandHome(dir)));
+  const abs = realpathSync.native(path.resolve(opts.cwd ?? process.cwd(), expandHome(dir)));
   const isFile = statSync(abs).isFile();
   const cwdDir = isFile ? path.dirname(abs) : abs;
   // Never let the OS resolve a bare "git": on Windows that searches the (untrusted) repo first.
-  const gitExe = findGit(undefined, [cwdDir]);
+  const gitExe = findGit(opts.cwd ? { cwd: opts.cwd } : undefined, [cwdDir]);
   if (!gitExe) throw new Error('git was not found on PATH (relative PATH entries and the repository itself are not searched)');
   const base = ['-c', 'core.fsmonitor=false'];
   const git = (args: string[], cwd = cwdDir) => execFileSync(gitExe, [...base, ...args], { cwd, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'], shell: false, windowsHide: true });

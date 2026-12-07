@@ -55,7 +55,10 @@ export function discoverSkills(input: string, options: DiscoverOptions = {}): Sk
     if (path.basename(abs).toLowerCase() !== 'skill.md') {
       throw new Error(`${input} is a file but not a SKILL.md`);
     }
-    return [{ dir: path.dirname(abs), file: abs, fileName: path.basename(abs) }];
+    const dir = path.dirname(abs);
+    // On case-insensitive filesystems, statSync('.../SKILL.md') succeeds even if disk has `skill.md`.
+    const fileName = findSkillFileName(dir) ?? path.basename(abs);
+    return [{ dir, file: path.join(dir, fileName), fileName }];
   }
   const stat = options.fs?.statSync ?? ((p: string) => statSync(p));
   const visited = new VisitedDirs({

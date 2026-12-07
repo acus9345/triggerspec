@@ -162,7 +162,10 @@ export function otherFieldRules(skill: ParsedSkill, opts: LintOptions): Finding[
   if ('compatibility' in fm) {
     const c = fm.compatibility;
     if (typeof c !== 'string') out.push(f('compatibility-type', 'error', '"compatibility" must be a string.', skill.file, L('compatibility'), skill.dir));
-    else if (c.trim() === '' || [...c].length > 500) out.push(f('compatibility-length', 'error', `"compatibility" must be 1-500 characters (got ${[...c.trim()].length}).`, skill.file, L('compatibility'), skill.dir));
+    else {
+      const len = [...c.trim()].length;
+      if (len === 0 || len > 500) out.push(f('compatibility-length', 'error', `"compatibility" must be 1-500 characters (got ${len}).`, skill.file, L('compatibility'), skill.dir));
+    }
   }
   if ('license' in fm && typeof fm.license !== 'string') out.push(f('license-type', 'warning', '"license" should be a string (a license name or bundled file).', skill.file, L('license'), skill.dir));
   if (typeof fm.license === 'string') {
@@ -478,8 +481,9 @@ export function referenceRules(skill: ParsedSkill, fs: FsLike = nodeFsLike): Ref
     return { caseHit: res.find((r) => r.status === 'case')?.actual };
   };
 
-  // Wrong-case link targets already reported as broken-link (one finding per mistake).
+  // Wrong-case / missing link targets already reported as broken-link (one finding per mistake).
   const caseLinked = new Set<string>();
+  const brokenLinks = new Set<string>();
   while (queue.length > 0) {
     const doc = queue.shift()!;
     const docDir = path.dirname(doc.abs);
@@ -512,6 +516,8 @@ export function referenceRules(skill: ParsedSkill, fs: FsLike = nodeFsLike): Ref
         if (caseHit) {
           caseLinked.add(`${doc.abs}\0${caseHit}`);
           markRef(caseHit, doc.depth);
+        } else {
+          brokenLinks.add(`${doc.abs}\0${link.line}\0${t.rel.replace(/^\.\//, '').replace(/\/$/, '')}`);
         }
         continue;
       }
@@ -529,6 +535,7 @@ export function referenceRules(skill: ParsedSkill, fs: FsLike = nodeFsLike): Ref
     // Bare mentions of resource paths: `python scripts/fill.py`, references\api.md, ...
     for (const m of extractPathMentions(doc.text, mentionSegs, doc.firstLine, { caseInsensitive: true })) {
       const rel = toPosix(m.path).replace(/\/$/, '');
+      if (brokenLinks.has(`${doc.abs}\0${m.line}\0${rel}`)) continue;
       const { exact, caseHit } = resolve(docDir, rel, false);
       if (exact && escapes(exact)) {
         report(`out:${doc.abs}:${exact}`, f('reference-outside-skill', 'warning', `"${m.path}" resolves outside the skill folder through a symlink/junction; it will be missing when the skill is installed on its own.`, doc.abs, m.line, root));

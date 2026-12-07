@@ -121,6 +121,9 @@ describe('other fields', () => {
   it('compatibility must be a 1-500 character string', () => {
     expect(codes(lintFm(`name: my-skill\n${desc}\ncompatibility: 3`))).toContain('compatibility-type');
     expect(codes(lintFm(`name: my-skill\n${desc}\ncompatibility: "${'x'.repeat(501)}"`))).toContain('compatibility-length');
+    expect(lintFm(`name: my-skill\n${desc}\ncompatibility: "  ${'x'.repeat(500)}  "`)).toEqual([]);
+    const tooLong = byCode(lintFm(`name: my-skill\n${desc}\ncompatibility: " ${'x'.repeat(501)} "`), 'compatibility-length')[0];
+    expect(tooLong?.message).toContain('(got 501)');
     expect(lintFm(`name: my-skill\n${desc}\ncompatibility: Requires python3 and network access`)).toEqual([]);
   });
 

@@ -24,6 +24,11 @@ describe('links', () => {
     expect(b?.line).toBe(8);
   });
 
+  it('a broken link inside an existing resource folder reports broken-link without duplicate missing-file', () => {
+    const f = withBody('s', 'See [guide](references/missing.md) and [ok](references/real.md).\n', { 'references/real.md': '# Real\n' });
+    expect(codes(f)).toEqual(['broken-link']);
+  });
+
   it('mentions the case mismatch for links that only differ in case', () => {
     const f = withBody('s', 'See [guide](references/Guide.md).', { 'references/guide.md': '# g' });
     expect(byCode(f, 'broken-link')[0]?.message).toMatch(/different letter case/);

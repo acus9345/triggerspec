@@ -105,6 +105,12 @@ describe('H1: case-insensitive filesystems (simulated NTFS/APFS)', () => {
     expect(resolveCase(root, path.join(root, 'caf\u00e9.md')).status).toBe('exact'); // macOS NFD names
     expect(resolveCase(root, path.join(root, 'x.md', 'y')).status).toBe('missing'); // file used as dir
     expect(resolveCase(swapCase(root), path.join(swapCase(root), 'x.md'), ciFs).status).toBe('exact'); // root case ignored
+    try {
+      symlinkSync(path.join(root, 'missing-target.md'), path.join(root, 'dangling.md'), 'file');
+      expect(resolveCase(root, path.join(root, 'dangling.md')).status).toBe('missing');
+    } catch {
+      // Creating file symlinks on Windows without Developer Mode / elevation fails with EPERM.
+    }
   });
 });
 
@@ -547,6 +553,11 @@ describe('Round-2 lows', () => {
     expect(byCode(f, 'crlf-line-endings')).toHaveLength(1);
     // --no-exec spawns nothing, so it cannot tell and stays silent.
     expect(codes(lintSkill(load(path.join(repo, 's')), { execChecks: false }))).not.toContain('script-crlf-committed');
+    // Also works when the skill folder is accessed through a symlink/junction.
+    const links = tmp();
+    linkDir(path.join(repo, 's'), path.join(links, 's'));
+    const linked = lintSkill(load(path.join(links, 's')));
+    expect(byCode(linked, 'script-crlf-committed').map((x) => path.basename(x.file!))).toEqual(['bad.sh']);
   });
 });
 

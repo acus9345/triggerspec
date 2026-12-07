@@ -62,6 +62,8 @@ describe('parseJudgeAnswer', () => {
   it('accepts JSON, bare names and none; rejects unknown skills', () => {
     expect(parseJudgeAnswer('Sure! {"skill": "csv-charts"}', skills)).toBe('csv-charts');
     expect(parseJudgeAnswer('{"skill": "none"}', skills)).toBeNull();
+    expect(parseJudgeAnswer('{"skill": "None"}', skills)).toBeNull();
+    expect(parseJudgeAnswer('{"skill": "NONE"}', skills)).toBeNull();
     expect(parseJudgeAnswer('"pdf-forms"', skills)).toBe('pdf-forms');
     expect(parseJudgeAnswer('none', skills)).toBeNull();
     expect(() => parseJudgeAnswer('{"skill": "made-up"}', skills)).toThrow(/could not parse/);

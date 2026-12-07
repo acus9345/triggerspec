@@ -33,8 +33,12 @@ export function parseJudgeAnswer(text: string, skills: RoutableSkill[]): string 
   if (m) {
     try {
       const obj = JSON.parse(m[0]) as { skill?: unknown };
-      if ('skill' in obj && (obj.skill === null || obj.skill === undefined || obj.skill === 'none')) return null;
-      if (typeof obj.skill === 'string' && names.has(obj.skill.trim())) return obj.skill.trim();
+      if ('skill' in obj && (obj.skill === null || obj.skill === undefined)) return null;
+      if (typeof obj.skill === 'string') {
+        const s = obj.skill.trim();
+        if (names.has(s)) return s;
+        if (/^none$/i.test(s)) return null;
+      }
     } catch {
       /* fall through */
     }

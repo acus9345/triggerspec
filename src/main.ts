@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { readFileSync, realpathSync } from 'node:fs';
 import * as path from 'node:path';
 import { loadCatalog } from './catalog.js';
 import { findCollisions } from './collisions.js';
@@ -126,11 +126,14 @@ const failOn = (p: Parsed): 'error' | 'warning' => {
   return v;
 };
 
-function lintPaths(paths: string[], p: Parsed): { findings: Finding[]; dirs: string[]; skillDirs: string[] } {
+const resolveArg = (p: string, cwd: string) => path.resolve(cwd, expandHome(p));
+
+function lintPaths(paths: string[], p: Parsed, cwd: string): { findings: Finding[]; dirs: string[]; skillDirs: string[] } {
   const opts: Partial<LintOptions> = {
     execChecks: !has(p, 'no-exec'),
     specOnly: has(p, 'spec-only'),
     disable: new Set((p.flags.get('disable') ?? []).flatMap((s) => s.split(',')).map((s) => s.trim()).filter(Boolean)),
+    lookup: { cwd },
   };
   const mbl = num(p, 'max-body-lines', 1, 1e9);
   const mbt = num(p, 'max-body-tokens', 1, 1e9);
@@ -138,17 +141,31 @@ function lintPaths(paths: string[], p: Parsed): { findings: Finding[]; dirs: str
   if (mbt !== undefined) opts.maxBodyTokens = mbt;
   const findings: Finding[] = [];
   const skills = [];
+  const seen = new Set<string>();
+  const skillId = (d: string) => {
+    try {
+      return realpathSync.native(d);
+    } catch {
+      return path.resolve(d);
+    }
+  };
   // Interpreters for syntax checks are never taken from inside the linted folders (see exe.ts).
-  opts.untrustedDirs = paths.map((x) => path.resolve(expandHome(x)));
-  for (const input of paths) {
-    const found = discoverSkills(input, {
-      onIssue: (is) => findings.push({ code: 'path-skipped', severity: 'info', message: `${is.path}: ${is.reason}; not searched for skills.`, skillDir: path.resolve(expandHome(input)) }),
+  const resolvedPaths = paths.map((x) => resolveArg(x, cwd));
+  opts.untrustedDirs = resolvedPaths;
+  for (let i = 0; i < paths.length; i++) {
+    const input = paths[i]!;
+    const resolved = resolvedPaths[i]!;
+    const found = discoverSkills(resolved, {
+      onIssue: (is) => findings.push({ code: 'path-skipped', severity: 'info', message: `${is.path}: ${is.reason}; not searched for skills.`, skillDir: resolved }),
     });
     if (found.length === 0) {
-      findings.push({ code: 'no-skills-found', severity: 'error', message: `No SKILL.md found under ${input}.`, skillDir: path.resolve(expandHome(input)) });
+      findings.push({ code: 'no-skills-found', severity: 'error', message: `No SKILL.md found under ${input}.`, skillDir: resolved });
       continue;
     }
     for (const sf of found) {
+      const id = skillId(sf.dir);
+      if (seen.has(id)) continue;
+      seen.add(id);
       const s = loadSkill(sf);
       skills.push(s);
       findings.push(...lintSkill(s, opts));
@@ -195,13 +212,13 @@ export async function run(argv: string[], io: Io): Promise<number> {
   const json = has(p, 'json');
   const verbose = has(p, 'verbose');
   const emit = (obj: unknown) => io.out(JSON.stringify(obj, null, 2));
-  const catalogs = p.flags.get('catalog') ?? [];
+  const catalogs = (p.flags.get('catalog') ?? []).map((c) => resolveArg(c, io.cwd));
   try {
     switch (cmd) {
       case 'lint': {
         if (p.positionals.length === 0) throw new UsageError('lint needs at least one <path>');
         const fo = failOn(p);
-        const { findings, dirs, skillDirs } = lintPaths(p.positionals, p);
+        const { findings, dirs, skillDirs } = lintPaths(p.positionals, p, io.cwd);
         const c = countBySeverity(findings);
         const code = c.error > 0 || (fo === 'warning' && c.warning > 0) ? 1 : 0;
         if (json) emit({ ok: code === 0, skills: skillDirs.map((d) => displayPath(d, io.cwd)), counts: c, findings: findings.map((f) => findingToJson(f, io.cwd)) });
@@ -211,7 +228,7 @@ export async function run(argv: string[], io: Io): Promise<number> {
       case 'test': {
         const target = requirePath(p, 'test');
         const threshold = num(p, 'threshold', 0, 1);
-        const catalog = loadCatalog(target, catalogs);
+        const catalog = loadCatalog(resolveArg(target, io.cwd), catalogs);
         if (catalog.skills.length === 0) throw new UsageError(`no SKILL.md found under ${target}`);
         let judge = null;
         let judgeSkippedReason: string | undefined;
@@ -238,7 +255,7 @@ export async function run(argv: string[], io: Io): Promise<number> {
       case 'collisions': {
         const target = requirePath(p, 'collisions');
         const fo = failOn(p);
-        const catalog = loadCatalog(target, catalogs);
+        const catalog = loadCatalog(resolveArg(target, io.cwd), catalogs);
         if (catalog.skills.length === 0) throw new UsageError(`no SKILL.md found under ${target}`);
         const rep = findCollisions(catalog, collisionOpts(p));
         const errors = rep.pairs.filter((x) => x.severity === 'error').length;
@@ -251,7 +268,7 @@ export async function run(argv: string[], io: Io): Promise<number> {
         const target = requirePath(p, 'route');
         const prompt = p.positionals.slice(1).join(' ');
         if (!prompt.trim()) throw new UsageError('route needs a <prompt>');
-        const catalog = loadCatalog(target, catalogs);
+        const catalog = loadCatalog(resolveArg(target, io.cwd), catalogs);
         const idx = new Bm25Index(routableSkills([...catalog.skills, ...catalog.extra]));
         const r = idx.route(prompt, num(p, 'threshold', 0, 1) ?? DEFAULT_THRESHOLD);
         const top = num(p, 'top', 1, 1000) ?? 5;
@@ -261,14 +278,17 @@ export async function run(argv: string[], io: Io): Promise<number> {
       }
       case 'diff': {
         const target = requirePath(p, 'diff');
+        const resolvedTarget = resolveArg(target, io.cwd);
         const baseDir = one(p, 'base');
         const baseRef = one(p, 'base-ref');
-        if (!baseDir === !baseRef) throw new UsageError('diff needs exactly one of --base <dir> or --base-ref <git-ref>');
+        if ((baseDir === undefined) === (baseRef === undefined)) throw new UsageError('diff needs exactly one of --base <dir> or --base-ref <git-ref>');
+        if (baseDir !== undefined && !baseDir.trim()) throw new UsageError('--base needs a non-empty directory path');
+        if (baseRef !== undefined && !baseRef.trim()) throw new UsageError('--base-ref needs a non-empty git ref');
         let cleanup = () => {};
-        let basePath = expandHome(baseDir ?? '');
-        if (baseRef) {
+        let basePath = baseDir !== undefined ? resolveArg(baseDir, io.cwd) : '';
+        if (baseRef !== undefined) {
           try {
-            const co = checkoutRoutingFiles(target, baseRef);
+            const co = checkoutRoutingFiles(resolvedTarget, baseRef, { cwd: io.cwd });
             basePath = co.path;
             cleanup = co.cleanup;
           } catch (e) {
@@ -277,10 +297,10 @@ export async function run(argv: string[], io: Io): Promise<number> {
           }
         }
         try {
-          const head = loadCatalog(target, catalogs);
+          const head = loadCatalog(resolvedTarget, catalogs);
           const base = loadCatalog(basePath, catalogs);
           const promptsFile = one(p, 'prompts');
-          const prompts = promptsFile ? readFileSync(expandHome(promptsFile), 'utf8').replace(/^\uFEFF/, '').split(/\r?\n/).filter((l) => l.trim() && !l.startsWith('#')) : [];
+          const prompts = promptsFile ? readFileSync(resolveArg(promptsFile, io.cwd), 'utf8').replace(/^\uFEFF/, '').split(/\r?\n/).filter((l) => l.trim() && !l.startsWith('#')) : [];
           const d = await diffCatalogs(base, head, { threshold: num(p, 'threshold', 0, 1), prompts });
           const code = d.regressions.length > 0 ? 1 : 0;
           if (json) emit({ ok: code === 0, ...d });
@@ -296,8 +316,8 @@ export async function run(argv: string[], io: Io): Promise<number> {
         for (const k of ['only', 'llm', 'provider', 'model', 'top', 'base', 'base-ref', 'prompts']) {
           if (has(p, k)) throw new UsageError(`--${k} is not supported by "check" (use "test", "route" or "diff" for it)`);
         }
-        const { findings, dirs } = lintPaths([target], p);
-        const catalog = loadCatalog(target, catalogs);
+        const { findings, dirs } = lintPaths([target], p, io.cwd);
+        const catalog = loadCatalog(resolveArg(target, io.cwd), catalogs);
         const rep = findCollisions(catalog, collisionOpts(p));
         const runRes = await runTriggerTests(catalog, { threshold: num(p, 'threshold', 0, 1) });
         const c = countBySeverity(findings);

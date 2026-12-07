@@ -14,10 +14,17 @@ describe('markdown helpers', () => {
     expect([...s].sort()).toEqual(['intro', 'intro-1', 'setext']);
   });
 
-  it('scanLines tracks fenced code (``` and ~~~)', () => {
-    const lines = scanLines('a\n```py\nb\n```\n~~~\nc\n~~~\nd', 10);
-    expect(lines.filter((l) => !l.inCode).map((l) => l.text)).toEqual(['a', 'd']);
+  it('scanLines tracks fenced code (``` and ~~~) and ignores inline triple-backtick spans at column 0', () => {
+    const lines = scanLines('a\n```py\nb\n```\n~~~\nc\n~~~\nd\n```inline.py``` and [ref](x.md)', 10);
+    expect(lines.filter((l) => !l.inCode).map((l) => l.text)).toEqual(['a', 'd', '```inline.py``` and [ref](x.md)']);
     expect(lines[0]!.line).toBe(10);
+  });
+
+  it('headingSlugs ignores HTML anchors inside code blocks or inline code', () => {
+    const s = headingSlugs('```html\n<a id="in-fence"></a>\n```\n`<a id="in-span"></a>`\n<a id="RealAnchor"></a>\n');
+    expect(s.has('realanchor')).toBe(true);
+    expect(s.has('in-fence')).toBe(false);
+    expect(s.has('in-span')).toBe(false);
   });
 
   it('stripInlineCode blanks code spans, keeping columns', () => {

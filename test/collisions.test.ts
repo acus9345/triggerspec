@@ -55,4 +55,15 @@ describe('findCollisions', () => {
     const c2 = loadCatalog(writeTree(tmp(), { 'sql-helper/SKILL.md': sql }), [writeTree(tmp(), { 'db-assistant/SKILL.md': db })]);
     expect(findCollisions(c2).pairs).toHaveLength(1);
   });
+
+  it('skips non-routable skills when collecting stolen trigger evidence', () => {
+    const c = loadCatalog(
+      writeTree(tmp(), {
+        'manual/SKILL.md': skillMd({ name: 'manual', description: 'Draw sprites.', 'disable-model-invocation': 'true' }),
+        'manual/triggers.yaml': 'should_trigger: [draw retro pixel art sprites]\n',
+        'pixel-art/SKILL.md': art,
+      }),
+    );
+    expect(findCollisions(c).pairs).toEqual([]);
+  });
 });

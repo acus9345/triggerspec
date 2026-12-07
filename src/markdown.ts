@@ -36,7 +36,9 @@ export function scanLines(md: string, firstLine = 1): ScannedLine[] {
       out.push({ text, line: firstLine + i, inCode: true });
       continue;
     }
-    if (m) {
+    // CommonMark: an opening backtick fence's info string cannot contain backticks
+    // (lines like ```foo``` at column 0 are inline code spans, not fenced blocks).
+    if (m && (m[1]![0] !== '`' || !text.slice(m[0].length).includes('`'))) {
       fence = { ch: m[1]![0]!, len: m[1]!.length };
       out.push({ text, line: firstLine + i, inCode: true });
       continue;
@@ -160,10 +162,13 @@ export function headingSlugs(md: string): Set<string> {
       add(l.text.trim());
     }
   }
-  // Explicit HTML anchors: <a id="x"> / <a name="x">
-  for (const m of md.matchAll(/<a\s+(?:[^>]*\s)?(?:id|name)=["']([^"']+)["']/gi)) {
-    slugs.add(m[1]!);
-    slugs.add(m[1]!.toLowerCase());
+  // Explicit HTML anchors outside code: <a id="x"> / <a name="x">
+  for (const l of lines) {
+    if (l.inCode) continue;
+    for (const m of stripInlineCode(l.text).matchAll(/<a\s+(?:[^>]*\s)?(?:id|name)=["']([^"']+)["']/gi)) {
+      slugs.add(m[1]!);
+      slugs.add(m[1]!.toLowerCase());
+    }
   }
   return slugs;
 }

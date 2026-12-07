@@ -74,6 +74,25 @@ describe('cli: lint', () => {
     expect(both.data.skills).toHaveLength(3);
   });
 
+  it('deduplicates overlapping paths without false duplicate-name errors', async () => {
+    const r = await json(['lint', 'examples/good', 'examples/good/pdf-form-filler', 'examples/good/pdf-form-filler/SKILL.md']);
+    expect(r.code).toBe(0);
+    expect(r.data.skills).toHaveLength(2);
+    expect(r.data.findings.filter((f: { code: string }) => f.code === 'duplicate-name')).toEqual([]);
+  });
+
+  it('resolves relative paths against io.cwd', async () => {
+    const root = writeTree(tmp(), {
+      'sub/a/SKILL.md': skillMd({ name: 'a', description: 'Convert CSV files to Excel spreadsheets. Use for CSV spreadsheets.' }),
+      'sub/a/triggers.yaml': 'should_trigger: [convert csv to excel]\n',
+    });
+    const out: string[] = [];
+    const err: string[] = [];
+    const code = await run(['check', 'a', '--json'], { out: (s) => out.push(s), err: (s) => err.push(s), cwd: path.join(root, 'sub'), env: {}, color: false });
+    expect(code).toBe(0);
+    expect(JSON.parse(out.join('\n')).ok).toBe(true);
+  });
+
   it('reports an empty folder as an error', async () => {
     const r = await json(['lint', tmp()]);
     expect(r.code).toBe(1);
@@ -177,6 +196,8 @@ describe('cli: diff', () => {
     expect(r.out).toMatch(/regression/i);
     expect((await cli(['diff', head, '--base', head])).code).toBe(0);
     expect((await cli(['diff', head])).code).toBe(2);
+    expect((await cli(['diff', head, '--base', '', '--base-ref', 'HEAD'])).code).toBe(2);
+    expect((await cli(['diff', head, '--base-ref', ''])).code).toBe(2);
   });
 
   it.skipIf(!hasGit)('--base-ref compares with a git revision; bad refs are usage errors', async () => {

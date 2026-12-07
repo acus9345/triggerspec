@@ -41,6 +41,12 @@ describe('discoverSkills', () => {
     expect(s?.fileName).toBe('skill.md');
   });
 
+  it.runIf(process.platform === 'win32' || process.platform === 'darwin')('detects wrongly-cased skill.md when passed SKILL.md directly on case-insensitive FS', () => {
+    const root = writeTree(tmp(), { 'lower/skill.md': md('lower') });
+    const [s] = discoverSkills(path.join(root, 'lower', 'SKILL.md'));
+    expect(s?.fileName).toBe('skill.md');
+  });
+
   it('accepts Windows-style separators in the input path', () => {
     const root = writeTree(tmp(), { 'win/SKILL.md': md('win') });
     const winish = root + '\\win';

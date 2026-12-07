@@ -1,3 +1,4 @@
+import * as path from 'node:path';
 import { routableSkills, type Catalog } from './catalog.js';
 import { Bm25Index, DEFAULT_THRESHOLD, type RoutableSkill } from './scorer.js';
 import { findTestFile, parseTestFile } from './testfile.js';
@@ -80,8 +81,10 @@ export function findCollisions(catalog: Catalog, opts: CollisionOptions = {}): C
   // Cross-routing evidence from trigger tests of the skills under test.
   const stolen: CollisionPair['stolen'] = [];
   for (const s of catalog.skills) {
+    if (!primary.has(s.dir)) continue;
+    const owner = s.name || path.basename(s.dir);
     const file = findTestFile(s.dir);
-    if (!file || !s.name) continue;
+    if (!file) continue;
     let spec;
     try {
       spec = parseTestFile(file);
@@ -92,7 +95,7 @@ export function findCollisions(catalog: Catalog, opts: CollisionOptions = {}): C
       if (!c.shouldTrigger) continue;
       const r = index.route(c.prompt, spec.threshold ?? DEFAULT_THRESHOLD);
       const winner = r.ranking[0];
-      if (winner && winner.score > 0 && winner.skill !== s.name) stolen.push({ prompt: c.prompt, owner: s.name, winner: winner.skill });
+      if (winner && winner.score > 0 && winner.skill !== owner) stolen.push({ prompt: c.prompt, owner, winner: winner.skill });
     }
   }
 

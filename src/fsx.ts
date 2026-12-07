@@ -108,5 +108,6 @@ export function resolveCase(root: string, abs: string, fs: FsLike = nodeFsLike):
     }
     cur = path.join(cur, hit);
   }
+  if (!fs.existsSync(cur)) return { status: 'missing' };
   return { status: caseDiff ? 'case' : 'exact', actual: cur };
 }

@@ -36,7 +36,7 @@ There is one runtime dependency (`yaml`). It needs Node ≥ 18, no API key and n
 npm install --save-dev triggerspec     # or: npx triggerspec lint .
 ```
 
-> The package has not been published yet. To try it from a checkout, run `npm install && npm run build && node dist/cli.js --help`, or `npm pack` and install the tarball.
+> To run from a source checkout, run `npm install && npm run build && node dist/cli.js --help`, or `npm pack` and install the tarball.
 
 ## Usage
 

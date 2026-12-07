@@ -48,4 +48,12 @@ describe('script checks (never executed)', () => {
   it('--no-exec skips parser checks', () => {
     expect(check({ 'bad.js': 'const = 1;\n', 'bad.py': 'def (:\n' }, false)).toEqual([]);
   });
+
+  it('bash -n failure with empty stderr falls back to "syntax error"', () => {
+    const root = writeTree(tmp(), { 'bad.sh': { content: '#!/bin/bash\necho ok\n', mode: 0o755 } });
+    const spawn = (_cmd: string, args: string[]) => (args[0] === '-c' ? { status: 0 } : { status: 1, stderr: '' });
+    const lookup = { platform: 'linux' as const, env: { PATH: '/usr/bin' }, cwd: '/tmp', isExecutable: (p: string) => p === '/usr/bin/bash', realpath: (p: string) => p };
+    const f = checkScripts([path.join(root, 'bad.sh')], root, { exec: true, platform: 'linux', spawn, lookup });
+    expect(byCode(f, 'script-syntax-error').map((x) => [x.code, x.message])).toEqual([['script-syntax-error', 'bash -n: syntax error']]);
+  });
 });
