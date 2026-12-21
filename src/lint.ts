@@ -442,7 +442,7 @@ export function referenceRules(skill: ParsedSkill, fs: FsLike = nodeFsLike): Ref
   const markRef = (abs: string, depth: number) => {
     if (escapes(abs)) return; // never read files outside the skill
     const rel = relOf(abs);
-    let isDir = false;
+    let isDir: boolean;
     try {
       isDir = fs.statSync(abs).isDirectory();
     } catch {
