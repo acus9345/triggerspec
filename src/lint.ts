@@ -60,7 +60,9 @@ export const CLIENT_EXTENSION_FIELDS = new Set([
 const TEXT_EXTENSIONS = new Set(['.md', '.markdown', '.txt', '.rst', '.mdx']);
 const CODE_EXTENSIONS = new Set([...SCRIPT_EXTENSIONS, '.ts', '.tsx', '.jsx', '.rb', '.go', '.rs', '.java', '.ps1', '.json', '.yaml', '.yml', '.toml', '.html', '.xml', '.xsd', '.css']);
 const EXEMPT_ORPHAN = /^(license|licence|copying|notice|readme|changelog|contributing|authors)(\..*)?$/i;
-const HIDDEN_UNICODE = /[\u200B-\u200F\u202A-\u202E\u2060-\u2064\u2066-\u2069\uFEFF]/u;
+// A joiner inside an emoji (👩‍💻) or after a letter of a script that needs it (Persian, Hindi, ...) is part of the visible text.
+const HIDDEN_UNICODE =
+  /[\u200B\u200E\u200F\u202A-\u202E\u2060-\u2064\u2066-\u2069\uFEFF]|(?<![\p{scx=Arab}\p{scx=Syrc}\p{scx=Mong}\p{scx=Deva}\p{scx=Beng}\p{scx=Guru}\p{scx=Gujr}\p{scx=Orya}\p{scx=Taml}\p{scx=Telu}\p{scx=Knda}\p{scx=Mlym}\p{scx=Sinh}\p{scx=Khmr}])(?:\u200C|(?<![\p{Extended_Pictographic}\p{Emoji_Modifier}\uFE0F])\u200D)/u;
 
 /** Make a finding (helper). */
 function f(code: string, severity: Severity, message: string, file: string | undefined, line: number | undefined, skillDir: string): Finding {
@@ -209,8 +211,7 @@ export function fileLevelRules(skill: ParsedSkill, opts: LintOptions): Finding[]
   if (tokens > opts.maxBodyTokens) out.push(f('body-too-many-tokens', 'warning', `SKILL.md body is ~${tokens} tokens (budget ${opts.maxBodyTokens}); it is loaded in full whenever the skill triggers.`, skill.file, skill.bodyStartLine, skill.dir));
   const hidden = HIDDEN_UNICODE.exec(body);
   if (hidden) {
-    const idx = body.indexOf(hidden[0]);
-    const line = skill.bodyStartLine + body.slice(0, idx).split('\n').length - 1;
+    const line = skill.bodyStartLine + body.slice(0, hidden.index).split('\n').length - 1;
     out.push(f('hidden-unicode', 'warning', `Body contains invisible/bidirectional Unicode control character U+${hidden[0].codePointAt(0)!.toString(16).toUpperCase().padStart(4, '0')}.`, skill.file, line, skill.dir));
   }
   return out;

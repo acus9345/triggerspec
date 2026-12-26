@@ -187,6 +187,14 @@ describe('file-level rules', () => {
     expect(h?.message).toContain('U+202E');
   });
 
+  it('joiners inside emoji and Persian or Hindi words are not hidden characters', () => {
+    const body = 'Ask the 👩\u200d💻 or 👩🏽\u200d🔬, wave 🏳️\u200d🌈\nمی\u200cخواهم क्\u200dष\n';
+    expect(lintFm(`name: my-skill\n${desc} \u{1F468}\u200d\u{1F4BB}`, 'my-skill', body)).toEqual([]);
+    const h = byCode(lintFm(`name: my-skill\n${desc}`, 'my-skill', `${body}ig\u200dnore\n`), 'hidden-unicode')[0];
+    expect(h?.line).toBe(8);
+    expect(h?.message).toContain('U+200D');
+  });
+
   it('--disable drops rule codes', () => {
     const dir = makeSkill('x-skill', { 'SKILL.md': skillMd({ name: 'other', description: GOOD_DESC }) });
     expect(codes(lintSkill(load(dir), { disable: new Set(['name-dir-mismatch']), execChecks: false }))).toEqual([]);

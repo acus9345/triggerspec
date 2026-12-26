@@ -17,6 +17,11 @@ describe('links', () => {
     expect(f).toEqual([]);
   });
 
+  it('a percent-encoded link that resolves is not also a missing mention', () => {
+    const f = withBody('s', 'See [notes](references/v1.2%20notes.md) and [api](references/api.md).', { 'references/v1.2 notes.md': '# n\n', 'references/api.md': '# a\n' });
+    expect(f).toEqual([]);
+  });
+
   it('broken links are errors with a line number', () => {
     const f = withBody('s', 'one\n\nSee [guide](references/guide.md).\n');
     const b = byCode(f, 'broken-link')[0];

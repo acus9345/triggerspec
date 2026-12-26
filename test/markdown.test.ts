@@ -27,6 +27,11 @@ describe('markdown helpers', () => {
     expect(s.has('in-span')).toBe(false);
   });
 
+  it('headingSlugs accepts an id on any HTML element, but a name only on <a>', () => {
+    const s = headingSlugs('<h2 id="setup">Set up</h2>\n<details class="x" id="more"><summary>More</summary></details>\n<a name="old"></a>\n<input name="field">\n');
+    expect([...s].sort()).toEqual(['more', 'old', 'setup']);
+  });
+
   it('stripInlineCode blanks code spans, keeping columns', () => {
     const src = 'a `[x](y)` b ``c ` d`` e';
     const out = stripInlineCode(src);

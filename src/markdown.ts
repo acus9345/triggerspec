@@ -122,9 +122,9 @@ export function extractPathMentions(md: string, firstSegments: Iterable<string>,
         let p = m[1] ?? '';
         p = p.replace(/[.,;:]+$/, ''); // trailing sentence punctuation
         if (!p || seen.has(p)) continue;
-        // Placeholders / globs are not concrete paths.
+        // Placeholders / globs are not concrete paths, and "a%20b.md" is a link target cut short.
         const after = chunk[m.index + m[0].length] ?? '';
-        if (after === '*' || after === '{' || after === '<' || after === '$') continue;
+        if (after === '%' || after === '*' || after === '{' || after === '<' || after === '$') continue;
         seen.add(p);
         out.push({ path: p, line: l.line, inCode: l.inCode });
       }
@@ -162,10 +162,10 @@ export function headingSlugs(md: string): Set<string> {
       add(l.text.trim());
     }
   }
-  // Explicit HTML anchors outside code: <a id="x"> / <a name="x">
+  // Explicit HTML anchors outside code: id="x" on any element, or <a name="x">
   for (const l of lines) {
     if (l.inCode) continue;
-    for (const m of stripInlineCode(l.text).matchAll(/<a\s+(?:[^>]*\s)?(?:id|name)=["']([^"']+)["']/gi)) {
+    for (const m of stripInlineCode(l.text).matchAll(/<(?:[a-z][a-z0-9]*\s(?:[^<>]*\s)?id|a\s(?:[^<>]*\s)?name)=["']([^"']+)["']/gi)) {
       slugs.add(m[1]!);
       slugs.add(m[1]!.toLowerCase());
     }
